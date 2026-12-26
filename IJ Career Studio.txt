@@ -1,0 +1,1828 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  LayoutDashboard,
+  UserCircle,
+  FileText,
+  PenTool,
+  Search,
+  MessageSquare,
+  Briefcase,
+  BookOpen,
+  Sparkles,
+  Settings,
+  Menu,
+  X,
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  Copy,
+  Check,
+  Printer,
+  Download,
+  RotateCcw,
+  ArrowRight,
+  ShieldCheck,
+  Building2,
+} from 'lucide-react';
+
+// ============================================================================
+// CONSTANTS & EMPTY DEFAULTS (Zero fake user data)
+// ============================================================================
+const STORAGE_KEY = 'ij_career_studio_v1';
+
+const EMPTY_DATA = {
+  careerStatus: 'Actively looking for work',
+  lastActivity: null, // { label, tab, updatedAt }
+  profile: {
+    personal: {
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      city: '',
+      country: 'United Kingdom',
+      linkedin: '',
+      website: '',
+    },
+    headline: '',
+    summary: '',
+    employment: [], // { id, title, employer, location, startDate, endDate, current, responsibilities, achievements }
+    careerBreaks: [], // { id, label, startDate, endDate, note }
+    education: [], // { id, institution, qualification, subject, startDate, endDate, grade }
+    qualifications: [], // { id, name, body, date }
+    skills: [], // { id, name, category, level }
+    achievements: [], // { id, title, situation, task, action, result }
+    pathways: [], // multi-select sector IDs
+  },
+  starBank: [], // { id, title, competency, situation, task, action, result }
+  savedVacancies: [], // { id, title, employer, sector, location, url, closingDate, status }
+  applications: [], // { id, title, employer, sector, location, url, closingDate, status, updatedAt }
+  interviewAnswers: [], // { id, question, sector, answer, updatedAt }
+  interviewChecklist: {
+    docs: false,
+    location: false,
+    tech: false,
+    questions: false,
+  },
+  appDrafts: [], // { id, title, pathway, employer, jobTitle, body, wordLimit, updatedAt }
+};
+
+const CAREER_STATUSES = [
+  'Actively looking for work',
+  'Employed — open to opportunities',
+  'Preparing for a career change',
+  'Seeking promotion',
+  'Returning after a career break',
+  'Studying / developing skills',
+  'Secured a new job',
+];
+
+const PATHWAYS = [
+  { id: 'nhs', label: 'NHS & Healthcare', hint: 'Focus on supporting information, essential/desirable criteria, and NHS values.' },
+  { id: 'civil_service', label: 'UK Civil Service', hint: 'Focus on Success Profiles, Behaviours, Strengths, and concise STAR examples.' },
+  { id: 'local_gov', label: 'Local Government', hint: 'Focus on person specifications, community impact, and public-service accountability.' },
+  { id: 'private', label: 'Private Sector', hint: 'Focus on commercial achievements, role suitability, and verified outcomes.' },
+  { id: 'un_intl', label: 'UN & International', hint: 'Focus on motivation statements, competencies, and regional/cross-cultural experience.' },
+  { id: 'charity', label: 'Charity & Non-Profit', hint: 'Focus on mission alignment, values, and transferable skills.' },
+];
+
+const CV_TEMPLATES = [
+  { id: 'traditional', label: 'Traditional', font: 'font-serif', accent: 'border-gray-800 text-gray-900' },
+  { id: 'modern', label: 'Modern', font: 'font-sans', accent: 'border-[#6D28D9] text-[#2E1038]' },
+  { id: 'executive', label: 'Executive', font: 'font-sans', accent: 'border-[#2E1038] text-[#2E1038]' },
+  { id: 'graduate', label: 'Graduate', font: 'font-sans', accent: 'border-[#0F766E] text-[#0F766E]' },
+  { id: 'career_change', label: 'Career-Change', font: 'font-sans', accent: 'border-[#6D28D9] text-[#2E1038]' },
+  { id: 'public_sector', label: 'Public-Sector', font: 'font-sans', accent: 'border-gray-700 text-gray-900' },
+  { id: 'international', label: 'International', font: 'font-sans', accent: 'border-[#0F766E] text-[#2E1038]' },
+];
+
+const APPLICATION_STATUSES = [
+  'Interested',
+  'Saved',
+  'Preparing application',
+  'Submitted',
+  'Shortlisted',
+  'Interview invited',
+  'Interview completed',
+  'Offer received',
+  'Unsuccessful',
+  'Withdrawn',
+];
+
+const OFFICIAL_PORTALS = [
+  { name: 'NHS Jobs', sector: 'NHS & Healthcare', url: 'https://www.jobs.nhs.uk/' },
+  { name: 'Civil Service Jobs', sector: 'UK Civil Service', url: 'https://www.civilservicejobs.service.gov.uk/' },
+  { name: 'GOV.UK Find a Job', sector: 'UK Public & Private', url: 'https://findajob.dwp.gov.uk/' },
+  { name: 'UN Careers', sector: 'UN & International', url: 'https://careers.un.org/' },
+];
+
+const INTERVIEW_QUESTIONS = [
+  { id: 'q1', sector: 'NHS & Healthcare', text: 'Tell us about a time you demonstrated compassion or patient/service-user focus under pressure.' },
+  { id: 'q2', sector: 'UK Civil Service', text: 'Describe a time you made an effective decision when faced with incomplete information.' },
+  { id: 'q3', sector: 'Local Government', text: 'Give an example of working with colleagues or stakeholders to improve a public service.' },
+  { id: 'q4', sector: 'Private Sector', text: 'Tell us about a problem you solved or a process you improved in a recent role.' },
+  { id: 'q5', sector: 'UN & International', text: 'Describe an experience working effectively with people from diverse cultural or professional backgrounds.' },
+  { id: 'q6', sector: 'All Sectors', text: 'What motivates you to apply for this role and why now?' },
+];
+
+const WRITING_EXAMPLES = [
+  {
+    id: 'ex1',
+    category: 'Leadership & Management',
+    sector: 'All Sectors',
+    weak: 'Responsible for managing staff.',
+    improved: 'Allocated daily responsibilities, reviewed completed work, supported colleagues through training, and monitored team delivery.',
+    note: 'Shows concrete actions rather than a vague duty. Replace with your own genuine responsibilities.',
+  },
+  {
+    id: 'ex2',
+    category: 'Customer & Stakeholder Service',
+    sector: 'NHS / Local Gov / Private',
+    weak: 'Dealt with customer enquiries and complaints.',
+    improved: 'Resolved complex enquiries calmly, escalated policy exceptions promptly, and updated guidance notes to help prevent repeat issues.',
+    note: 'Demonstrates problem-solving and accountability. Only include actions you personally took.',
+  },
+  {
+    id: 'ex3',
+    category: 'Financial & Administrative',
+    sector: 'All Sectors',
+    weak: 'Did invoicing and spreadsheets.',
+    improved: 'Reconciled supplier invoices accurately against purchase orders, flagged discrepancies early, and maintained auditable monthly records.',
+    note: 'Clarifies accuracy, controls, and compliance without inventing savings or percentages.',
+  },
+  {
+    id: 'ex4',
+    category: 'Career Break / Transition',
+    sector: 'All Sectors',
+    weak: 'Not working for two years.',
+    improved: 'Planned career break to manage family responsibilities; maintained organisation and communication skills and completed self-directed reading to prepare for return.',
+    note: 'Neutral, factual framing without over-explaining or inventing employment.',
+  },
+];
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'profile', label: 'Career Profile', icon: UserCircle },
+  { id: 'cv', label: 'CV Builder', icon: FileText },
+  { id: 'writing', label: 'Application Studio', icon: PenTool },
+  { id: 'jobs', label: 'Job Discovery', icon: Search },
+  { id: 'interview', label: 'Interview Prep', icon: MessageSquare },
+  { id: 'tracker', label: 'Application Tracker', icon: Briefcase },
+  { id: 'library', label: 'Writing Library', icon: BookOpen },
+  { id: 'prompts', label: 'AI Prompt Studio', icon: Sparkles },
+  { id: 'settings', label: 'Settings', icon: Settings },
+];
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+function computeCompletion(profile) {
+  const checks = [
+    Boolean(profile.personal.firstName && profile.personal.email),
+    Boolean(profile.headline || profile.summary),
+    profile.employment.length > 0,
+    profile.education.length > 0 || profile.qualifications.length > 0,
+    profile.skills.length > 0,
+    profile.achievements.length > 0,
+    profile.pathways.length > 0,
+  ];
+  const done = checks.filter(Boolean).length;
+  return Math.round((done / checks.length) * 100);
+}
+
+// ============================================================================
+// MAIN APPLICATION
+// ============================================================================
+export default function App() {
+  const [data, setData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...EMPTY_DATA,
+          ...parsed,
+          profile: {
+            ...EMPTY_DATA.profile,
+            ...(parsed.profile || {}),
+            personal: { ...EMPTY_DATA.profile.personal, ...(parsed.profile?.personal || {}) },
+          },
+          interviewChecklist: {
+            ...EMPTY_DATA.interviewChecklist,
+            ...(parsed.interviewChecklist || {}),
+          },
+        };
+      }
+    } catch {
+      // Ignore corrupt storage and start cleanly
+    }
+    return EMPTY_DATA;
+  });
+
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Safe fallback if storage quota is full
+    }
+  }, [data]);
+
+  const notify = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2800);
+  };
+
+  const trackActivity = (label, tab) => {
+    setData((prev) => ({
+      ...prev,
+      lastActivity: { label, tab, updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
+    }));
+  };
+
+  const goTo = (tab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const completion = useMemo(() => computeCompletion(data.profile), [data.profile]);
+
+  const updateProfile = (patch) => {
+    setData((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, ...patch },
+      lastActivity: {
+        label: 'Updated Career Profile',
+        tab: 'profile',
+        updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+    }));
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FAF9FC] text-[#1F2937] flex flex-col lg:flex-row font-sans">
+      {/* Mobile Header */}
+      <header className="lg:hidden bg-[#2E1038] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-30 print:hidden">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-[#EDE9FE] text-[#2E1038] flex items-center justify-center font-bold text-xs">
+            IJ
+          </div>
+          <span className="font-semibold tracking-tight text-sm">IJ Career Studio</span>
+        </div>
+        <button
+          onClick={() => setMobileMenuOpen((v) => !v)}
+          className="p-1.5 rounded-lg hover:bg-white/10"
+          aria-label="Toggle menu"
+        >
+          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+      </header>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 z-40 lg:hidden print:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Sidebar Navigation */}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-[#2E1038] text-white flex flex-col justify-between transition-transform duration-200 print:hidden ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="p-5 space-y-6 overflow-y-auto">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#EDE9FE] text-[#2E1038] flex items-center justify-center font-bold text-sm shrink-0">
+              IJ
+            </div>
+            <div className="min-w-0">
+              <div className="font-semibold text-base tracking-tight leading-tight">IJ Career Studio</div>
+              <div className="text-[10px] text-[#EDE9FE]/70 truncate">Present your value.</div>
+            </div>
+          </div>
+
+          <div className="bg-white/10 rounded-xl p-3 space-y-1.5">
+            <div className="flex justify-between text-[11px] text-[#EDE9FE]">
+              <span>Profile completion</span>
+              <span className="font-semibold text-[#14B8A6]">{completion}%</span>
+            </div>
+            <div className="h-1.5 bg-white/15 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#14B8A6] transition-all duration-300"
+                style={{ width: `${completion}%` }}
+              />
+            </div>
+          </div>
+
+          <nav className="space-y-1">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => goTo(id)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+                    active
+                      ? 'bg-[#6D28D9] text-white shadow-sm'
+                      : 'text-[#EDE9FE]/85 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-white/10 text-[11px] text-[#EDE9FE]/70 space-y-1">
+          <div className="flex items-center gap-1.5 text-[#14B8A6] font-medium">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Private Local Draft</span>
+          </div>
+          <p className="leading-snug">Saved on this device only. Zero paid AI APIs.</p>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
+        {activeTab === 'dashboard' && (
+          <DashboardTab
+            data={data}
+            completion={completion}
+            onStatusChange={(careerStatus) => {
+              setData((prev) => ({ ...prev, careerStatus }));
+              notify('Career status updated.');
+            }}
+            goTo={goTo}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <CareerProfileTab
+            profile={data.profile}
+            updateProfile={updateProfile}
+            notify={notify}
+          />
+        )}
+
+        {activeTab === 'cv' && (
+          <CVBuilderTab profile={data.profile} trackActivity={trackActivity} notify={notify} />
+        )}
+
+        {activeTab === 'writing' && (
+          <ApplicationStudioTab
+            profile={data.profile}
+            starBank={data.starBank}
+            appDrafts={data.appDrafts}
+            onAddStar={(item) => {
+              setData((prev) => ({ ...prev, starBank: [item, ...prev.starBank] }));
+              trackActivity('Saved STAR example', 'writing');
+              notify('STAR example saved to evidence bank.');
+            }}
+            onDeleteStar={(id) => {
+              setData((prev) => ({ ...prev, starBank: prev.starBank.filter((s) => s.id !== id) }));
+              notify('STAR example removed.');
+            }}
+            onSaveDraft={(draft) => {
+              setData((prev) => ({ ...prev, appDrafts: [draft, ...prev.appDrafts] }));
+              trackActivity(`Saved draft: ${draft.title}`, 'writing');
+              notify('Application draft saved.');
+            }}
+            notify={notify}
+          />
+        )}
+
+        {activeTab === 'jobs' && (
+          <JobDiscoveryTab
+            savedVacancies={data.savedVacancies}
+            onSaveVacancy={(v) => {
+              setData((prev) => ({ ...prev, savedVacancies: [v, ...prev.savedVacancies] }));
+              trackActivity(`Saved vacancy: ${v.title}`, 'jobs');
+              notify('Genuine vacancy saved.');
+            }}
+            onDeleteVacancy={(id) => {
+              setData((prev) => ({
+                ...prev,
+                savedVacancies: prev.savedVacancies.filter((v) => v.id !== id),
+              }));
+              notify('Vacancy removed.');
+            }}
+            onSendToTracker={(v) => {
+              const exists = data.applications.some((a) => a.title === v.title && a.employer === v.employer);
+              if (exists) {
+                notify('Already in your Application Tracker.');
+                return;
+              }
+              setData((prev) => ({
+                ...prev,
+                applications: [
+                  {
+                    id: uid(),
+                    title: v.title,
+                    employer: v.employer,
+                    sector: v.sector,
+                    location: v.location,
+                    url: v.url,
+                    closingDate: v.closingDate,
+                    status: 'Saved',
+                    updatedAt: new Date().toLocaleDateString(),
+                  },
+                  ...prev.applications,
+                ],
+              }));
+              trackActivity(`Tracked application: ${v.title}`, 'tracker');
+              notify('Added to Application Tracker.');
+            }}
+          />
+        )}
+
+        {activeTab === 'interview' && (
+          <InterviewPrepTab
+            answers={data.interviewAnswers}
+            checklist={data.interviewChecklist}
+            onSaveAnswer={(ans) => {
+              setData((prev) => ({ ...prev, interviewAnswers: [ans, ...prev.interviewAnswers] }));
+              trackActivity('Saved interview practice answer', 'interview');
+              notify('Practice answer saved.');
+            }}
+            onDeleteAnswer={(id) => {
+              setData((prev) => ({
+                ...prev,
+                interviewAnswers: prev.interviewAnswers.filter((a) => a.id !== id),
+              }));
+              notify('Answer removed.');
+            }}
+            onToggleCheck={(key) => {
+              setData((prev) => ({
+                ...prev,
+                interviewChecklist: {
+                  ...prev.interviewChecklist,
+                  [key]: !prev.interviewChecklist[key],
+                },
+              }));
+            }}
+          />
+        )}
+
+        {activeTab === 'tracker' && (
+          <ApplicationTrackerTab
+            applications={data.applications}
+            onAdd={(app) => {
+              setData((prev) => ({ ...prev, applications: [app, ...prev.applications] }));
+              trackActivity(`Added application: ${app.title}`, 'tracker');
+              notify('Application added to tracker.');
+            }}
+            onUpdateStatus={(id, status) => {
+              setData((prev) => ({
+                ...prev,
+                applications: prev.applications.map((a) =>
+                  a.id === id ? { ...a, status, updatedAt: new Date().toLocaleDateString() } : a
+                ),
+              }));
+              notify(`Status updated to ${status}.`);
+            }}
+            onDelete={(id) => {
+              setData((prev) => ({
+                ...prev,
+                applications: prev.applications.filter((a) => a.id !== id),
+              }));
+              notify('Application removed.');
+            }}
+          />
+        )}
+
+        {activeTab === 'library' && <WritingLibraryTab notify={notify} />}
+
+        {activeTab === 'prompts' && (
+          <AIPromptStudioTab profile={data.profile} notify={notify} trackActivity={trackActivity} />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsTab
+            data={data}
+            onReset={() => {
+              localStorage.removeItem(STORAGE_KEY);
+              setData(EMPTY_DATA);
+              notify('Local draft data cleared.');
+            }}
+            notify={notify}
+          />
+        )}
+      </main>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 bg-[#2E1038] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 print:hidden">
+          <CheckCircle2 className="w-4 h-4 text-[#14B8A6]" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 1. DASHBOARD
+// ============================================================================
+function DashboardTab({ data, completion, onStatusChange, goTo }) {
+  const firstName = data.profile.personal.firstName;
+  const checklist = [
+    { label: 'Add personal & contact details', done: Boolean(data.profile.personal.firstName && data.profile.personal.email), tab: 'profile' },
+    { label: 'Add employment history or career breaks', done: data.profile.employment.length > 0 || data.profile.careerBreaks.length > 0, tab: 'profile' },
+    { label: 'Add skills & recruitment pathways', done: data.profile.skills.length > 0 && data.profile.pathways.length > 0, tab: 'profile' },
+    { label: 'Preview your ATS-ready CV', done: completion >= 60, tab: 'cv' },
+    { label: 'Save a genuine vacancy or application', done: data.savedVacancies.length > 0 || data.applications.length > 0, tab: 'jobs' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#2E1038]">
+            Welcome{firstName ? `, ${firstName}` : ' to IJ Career Studio'}
+          </h1>
+          <p className="text-sm text-gray-600 mt-0.5">
+            Build your career. Present your value. Get interview-ready.
+          </p>
+        </div>
+        <div className="bg-white border border-purple-100 rounded-xl px-3.5 py-2 flex items-center gap-2 shadow-sm">
+          <span className="text-xs font-semibold text-[#2E1038] whitespace-nowrap">Career Status:</span>
+          <select
+            value={data.careerStatus}
+            onChange={(e) => onStatusChange(e.target.value)}
+            className="text-xs font-medium text-gray-700 bg-transparent focus:outline-none cursor-pointer"
+          >
+            {CAREER_STATUSES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Resume Card */}
+      {data.lastActivity && (
+        <div className="bg-[#2E1038] text-white rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-[#14B8A6] font-semibold">
+              Continue Where You Left Off
+            </div>
+            <div className="text-base font-semibold mt-0.5">{data.lastActivity.label}</div>
+            <div className="text-xs text-[#EDE9FE]/75">Last updated at {data.lastActivity.updatedAt}</div>
+          </div>
+          <button
+            onClick={() => goTo(data.lastActivity.tab)}
+            className="inline-flex items-center gap-2 bg-[#14B8A6] hover:bg-[#0F766E] text-[#1F2937] hover:text-white font-semibold text-sm px-4 py-2 rounded-xl transition self-start sm:self-center"
+          >
+            Resume <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Real Stats Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-purple-100 p-5">
+          <div className="text-xs text-gray-500 font-medium">Profile Completion</div>
+          <div className="text-2xl font-bold text-[#0F766E] mt-1">{completion}%</div>
+          <p className="text-[11px] text-gray-400 mt-1">From saved profile sections</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-purple-100 p-5">
+          <div className="text-xs text-gray-500 font-medium">Tracked Applications</div>
+          <div className="text-2xl font-bold text-[#2E1038] mt-1">{data.applications.length}</div>
+          <p className="text-[11px] text-gray-400 mt-1">Across 10 statuses</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-purple-100 p-5">
+          <div className="text-xs text-gray-500 font-medium">STAR Examples</div>
+          <div className="text-2xl font-bold text-[#2E1038] mt-1">{data.starBank.length}</div>
+          <p className="text-[11px] text-gray-400 mt-1">Reusable evidence bank</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-purple-100 p-5">
+          <div className="text-xs text-gray-500 font-medium">Saved Vacancies</div>
+          <div className="text-2xl font-bold text-[#2E1038] mt-1">{data.savedVacancies.length}</div>
+          <p className="text-[11px] text-gray-400 mt-1">Genuine saved listings</p>
+        </div>
+      </div>
+
+      {/* Onboarding & Quick Actions */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3">
+          <h2 className="font-semibold text-[#2E1038]">Getting Started Checklist</h2>
+          <div className="space-y-2">
+            {checklist.map((item) => (
+              <button
+                key={item.label}
+                onClick={() => goTo(item.tab)}
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FAF9FC] hover:bg-[#EDE9FE]/60 text-left text-sm transition"
+              >
+                <span className="flex items-center gap-2.5">
+                  <CheckCircle2
+                    className={`w-4 h-4 shrink-0 ${item.done ? 'text-[#0F766E]' : 'text-gray-300'}`}
+                  />
+                  <span className={item.done ? 'text-[#0F766E] font-medium' : 'text-gray-700'}>
+                    {item.label}
+                  </span>
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-gray-400" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3">
+          <h2 className="font-semibold text-[#2E1038]">Quick Actions</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {[
+              { label: 'Edit Career Profile', tab: 'profile', icon: UserCircle },
+              { label: 'Open CV Builder', tab: 'cv', icon: FileText },
+              { label: 'Application Studio', tab: 'writing', icon: PenTool },
+              { label: 'Discover Jobs', tab: 'jobs', icon: Search },
+              { label: 'Interview Prep', tab: 'interview', icon: MessageSquare },
+              { label: 'AI Prompt Studio', tab: 'prompts', icon: Sparkles },
+            ].map(({ label, tab, icon: Icon }) => (
+              <button
+                key={tab}
+                onClick={() => goTo(tab)}
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-purple-100 hover:border-[#6D28D9] text-sm font-medium text-[#2E1038] transition"
+              >
+                <Icon className="w-4 h-4 text-[#6D28D9]" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 2. CAREER PROFILE
+// ============================================================================
+function CareerProfileTab({ profile, updateProfile, notify }) {
+  const [section, setSection] = useState('personal');
+  const [empForm, setEmpForm] = useState({ title: '', employer: '', location: '', startDate: '', endDate: '', current: false, responsibilities: '', achievements: '' });
+  const [breakForm, setBreakForm] = useState({ label: '', startDate: '', endDate: '', note: '' });
+  const [eduForm, setEduForm] = useState({ institution: '', qualification: '', subject: '', startDate: '', endDate: '', grade: '' });
+  const [qualForm, setQualForm] = useState({ name: '', body: '', date: '' });
+  const [skillForm, setSkillForm] = useState({ name: '', category: 'Professional', level: '' });
+  const [achForm, setAchForm] = useState({ title: '', situation: '', task: '', action: '', result: '' });
+
+  const moveItem = (arr, index, dir) => {
+    const next = [...arr];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return next;
+    [next[index], next[target]] = [next[target], next[index]];
+    return next;
+  };
+
+  const togglePathway = (id) => {
+    const exists = profile.pathways.includes(id);
+    updateProfile({
+      pathways: exists ? profile.pathways.filter((p) => p !== id) : [...profile.pathways, id],
+    });
+  };
+
+  const tabs = [
+    ['personal', 'Personal'],
+    ['summary', 'Headline & Summary'],
+    ['employment', `Employment (${profile.employment.length})`],
+    ['breaks', `Career Breaks (${profile.careerBreaks.length})`],
+    ['education', `Education & Quals`],
+    ['skills', `Skills (${profile.skills.length})`],
+    ['achievements', `Achievements (${profile.achievements.length})`],
+    ['pathways', 'Pathways'],
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2E1038]">Career Profile</h1>
+        <p className="text-sm text-gray-600">Enter your verified career information once and reuse it across CVs, statements, and prompts.</p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setSection(id)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+              section === id
+                ? 'bg-[#2E1038] text-white border-[#2E1038]'
+                : 'bg-white text-gray-700 border-purple-100 hover:border-[#6D28D9]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {section === 'personal' && (
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-4">
+          <h2 className="font-semibold text-[#2E1038]">Personal & Contact Details</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              ['firstName', 'First name'],
+              ['lastName', 'Last name'],
+              ['email', 'Email address'],
+              ['phone', 'Phone number'],
+              ['city', 'City / Town'],
+              ['country', 'Country'],
+              ['linkedin', 'LinkedIn URL (optional)'],
+              ['website', 'Portfolio / Website (optional)'],
+            ].map(([key, label]) => (
+              <div key={key}>
+                <label className="block text-xs font-medium text-gray-600 mb-1">{label}</label>
+                <input
+                  value={profile.personal[key] || ''}
+                  onChange={(e) =>
+                    updateProfile({ personal: { ...profile.personal, [key]: e.target.value } })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-[#6D28D9]"
+                />
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-gray-500">Sensitive IDs (NI numbers, passport details, bank details) are never requested.</p>
+        </div>
+      )}
+
+      {section === 'summary' && (
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-4">
+          <h2 className="font-semibold text-[#2E1038]">Headline & Professional Summary</h2>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Career Headline</label>
+            <input
+              value={profile.headline}
+              onChange={(e) => updateProfile({ headline: e.target.value })}
+              placeholder="e.g. Finance & Operations Coordinator"
+              className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Professional Summary</label>
+            <textarea
+              rows={5}
+              value={profile.summary}
+              onChange={(e) => updateProfile({ summary: e.target.value })}
+              placeholder="Summarise your verified experience, strengths, and the value you bring..."
+              className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+      )}
+
+      {section === 'employment' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!empForm.title.trim() || !empForm.employer.trim()) return;
+              updateProfile({ employment: [{ ...empForm, id: uid() }, ...profile.employment] });
+              setEmpForm({ title: '', employer: '', location: '', startDate: '', endDate: '', current: false, responsibilities: '', achievements: '' });
+              notify('Employment record added.');
+            }}
+            className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3"
+          >
+            <h2 className="font-semibold text-[#2E1038] text-sm">Add Employment Record</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input required value={empForm.title} onChange={(e) => setEmpForm({ ...empForm, title: e.target.value })} placeholder="Job title" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input required value={empForm.employer} onChange={(e) => setEmpForm({ ...empForm, employer: e.target.value })} placeholder="Employer" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={empForm.location} onChange={(e) => setEmpForm({ ...empForm, location: e.target.value })} placeholder="Location" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={empForm.startDate} onChange={(e) => setEmpForm({ ...empForm, startDate: e.target.value })} placeholder="Start (e.g. Jan 2022)" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input disabled={empForm.current} value={empForm.endDate} onChange={(e) => setEmpForm({ ...empForm, endDate: e.target.value })} placeholder="End (or check Current)" className="rounded-xl border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100" />
+              <label className="flex items-center gap-2 text-sm text-gray-700 px-2">
+                <input type="checkbox" checked={empForm.current} onChange={(e) => setEmpForm({ ...empForm, current: e.target.checked, endDate: '' })} />
+                Current role
+              </label>
+            </div>
+            <textarea rows={2} value={empForm.responsibilities} onChange={(e) => setEmpForm({ ...empForm, responsibilities: e.target.value })} placeholder="Key responsibilities..." className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            <textarea rows={2} value={empForm.achievements} onChange={(e) => setEmpForm({ ...empForm, achievements: e.target.value })} placeholder="Verified achievements (optional — never invent figures)..." className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            <button type="submit" className="inline-flex items-center gap-1.5 bg-[#6D28D9] text-white text-sm font-medium px-4 py-2 rounded-xl">
+              <Plus className="w-4 h-4" /> Add Role
+            </button>
+          </form>
+
+          {profile.employment.map((job, idx) => (
+            <div key={job.id} className="bg-white rounded-2xl border border-purple-100 p-4 space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-[#2E1038] text-sm">{job.title} — {job.employer}</h3>
+                  <p className="text-xs text-gray-500">
+                    {job.startDate || 'Start not set'} – {job.current ? 'Present' : job.endDate || 'End not set'}
+                    {job.location ? ` · ${job.location}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => updateProfile({ employment: moveItem(profile.employment, idx, -1) })} className="p-1 text-gray-400 hover:text-[#2E1038]" title="Move up"><ArrowUp className="w-4 h-4" /></button>
+                  <button onClick={() => updateProfile({ employment: moveItem(profile.employment, idx, 1) })} className="p-1 text-gray-400 hover:text-[#2E1038]" title="Move down"><ArrowDown className="w-4 h-4" /></button>
+                  <button onClick={() => { updateProfile({ employment: profile.employment.filter((j) => j.id !== job.id) }); notify('Role removed.'); }} className="p-1 text-gray-400 hover:text-red-600" title="Delete"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              </div>
+              {job.responsibilities && <p className="text-xs text-gray-700">{job.responsibilities}</p>}
+              {job.achievements && <p className="text-xs text-[#0F766E]">{job.achievements}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {section === 'breaks' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!breakForm.label.trim()) return;
+              updateProfile({ careerBreaks: [{ ...breakForm, id: uid() }, ...profile.careerBreaks] });
+              setBreakForm({ label: '', startDate: '', endDate: '', note: '' });
+              notify('Career break recorded.');
+            }}
+            className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3"
+          >
+            <h2 className="font-semibold text-[#2E1038] text-sm">Record Career Break (Separate from Employment)</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input required value={breakForm.label} onChange={(e) => setBreakForm({ ...breakForm, label: e.target.value })} placeholder="Reason / label (optional wording)" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={breakForm.startDate} onChange={(e) => setBreakForm({ ...breakForm, startDate: e.target.value })} placeholder="Start date" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={breakForm.endDate} onChange={(e) => setBreakForm({ ...breakForm, endDate: e.target.value })} placeholder="End date" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            </div>
+            <input value={breakForm.note} onChange={(e) => setBreakForm({ ...breakForm, note: e.target.value })} placeholder="Optional neutral note..." className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            <button type="submit" className="bg-[#6D28D9] text-white text-sm font-medium px-4 py-2 rounded-xl">Add Career Break</button>
+          </form>
+          {profile.careerBreaks.map((b) => (
+            <div key={b.id} className="bg-white rounded-2xl border border-purple-100 p-4 flex justify-between items-start">
+              <div>
+                <div className="font-semibold text-sm text-[#2E1038]">{b.label}</div>
+                <div className="text-xs text-gray-500">{b.startDate} – {b.endDate}</div>
+                {b.note && <p className="text-xs text-gray-600 mt-1">{b.note}</p>}
+              </div>
+              <button onClick={() => updateProfile({ careerBreaks: profile.careerBreaks.filter((x) => x.id !== b.id) })} className="text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {section === 'education' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!eduForm.institution.trim() || !eduForm.qualification.trim()) return;
+                updateProfile({ education: [{ ...eduForm, id: uid() }, ...profile.education] });
+                setEduForm({ institution: '', qualification: '', subject: '', startDate: '', endDate: '', grade: '' });
+                notify('Education added.');
+              }}
+              className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3"
+            >
+              <h2 className="font-semibold text-[#2E1038] text-sm">Education</h2>
+              <input required value={eduForm.institution} onChange={(e) => setEduForm({ ...eduForm, institution: e.target.value })} placeholder="Institution" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input required value={eduForm.qualification} onChange={(e) => setEduForm({ ...eduForm, qualification: e.target.value })} placeholder="Qualification (e.g. BSc, MSc)" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={eduForm.subject} onChange={(e) => setEduForm({ ...eduForm, subject: e.target.value })} placeholder="Subject / field of study" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <div className="grid grid-cols-3 gap-2">
+                <input value={eduForm.startDate} onChange={(e) => setEduForm({ ...eduForm, startDate: e.target.value })} placeholder="Start" className="rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+                <input value={eduForm.endDate} onChange={(e) => setEduForm({ ...eduForm, endDate: e.target.value })} placeholder="End" className="rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+                <input value={eduForm.grade} onChange={(e) => setEduForm({ ...eduForm, grade: e.target.value })} placeholder="Grade (opt)" className="rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+              </div>
+              <button type="submit" className="bg-[#6D28D9] text-white text-xs font-semibold px-4 py-2 rounded-xl">Add Education</button>
+            </form>
+            {profile.education.map((ed) => (
+              <div key={ed.id} className="bg-white rounded-xl border border-purple-100 p-3.5 flex justify-between text-xs">
+                <div>
+                  <div className="font-semibold text-[#2E1038]">{ed.qualification} {ed.subject && `— ${ed.subject}`}</div>
+                  <div className="text-gray-500">{ed.institution} · {ed.startDate} – {ed.endDate} {ed.grade && `(${ed.grade})`}</div>
+                </div>
+                <button onClick={() => updateProfile({ education: profile.education.filter((x) => x.id !== ed.id) })} className="text-gray-400 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!qualForm.name.trim()) return;
+                updateProfile({ qualifications: [{ ...qualForm, id: uid() }, ...profile.qualifications] });
+                setQualForm({ name: '', body: '', date: '' });
+                notify('Qualification / certification added.');
+              }}
+              className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3"
+            >
+              <h2 className="font-semibold text-[#2E1038] text-sm">Professional Qualifications & Certifications</h2>
+              <input required value={qualForm.name} onChange={(e) => setQualForm({ ...qualForm, name: e.target.value })} placeholder="Qualification or certification name" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={qualForm.body} onChange={(e) => setQualForm({ ...qualForm, body: e.target.value })} placeholder="Awarding body" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <input value={qualForm.date} onChange={(e) => setQualForm({ ...qualForm, date: e.target.value })} placeholder="Date obtained" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <button type="submit" className="bg-[#0F766E] text-white text-xs font-semibold px-4 py-2 rounded-xl">Add Certification</button>
+            </form>
+            {profile.qualifications.map((q) => (
+              <div key={q.id} className="bg-white rounded-xl border border-purple-100 p-3.5 flex justify-between text-xs">
+                <div>
+                  <div className="font-semibold text-[#2E1038]">{q.name}</div>
+                  <div className="text-gray-500">{q.body} {q.date && `· ${q.date}`}</div>
+                </div>
+                <button onClick={() => updateProfile({ qualifications: profile.qualifications.filter((x) => x.id !== q.id) })} className="text-gray-400 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {section === 'skills' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!skillForm.name.trim()) return;
+              updateProfile({ skills: [{ ...skillForm, id: uid() }, ...profile.skills] });
+              setSkillForm({ name: '', category: skillForm.category, level: '' });
+              notify('Skill added.');
+            }}
+            className="bg-white rounded-2xl border border-purple-100 p-5 flex flex-col sm:flex-row gap-3"
+          >
+            <input required value={skillForm.name} onChange={(e) => setSkillForm({ ...skillForm, name: e.target.value })} placeholder="Skill name (e.g. Excel, Stakeholder Management)" className="flex-1 rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            <select value={skillForm.category} onChange={(e) => setSkillForm({ ...skillForm, category: e.target.value })} className="rounded-xl border border-gray-300 px-3 py-2 text-sm bg-white">
+              <option>Professional</option>
+              <option>Technical</option>
+              <option>Leadership</option>
+              <option>Digital</option>
+              <option>Language</option>
+            </select>
+            <button type="submit" className="bg-[#6D28D9] text-white text-sm font-medium px-4 py-2 rounded-xl">Add Skill</button>
+          </form>
+          <div className="flex flex-wrap gap-2">
+            {profile.skills.map((s) => (
+              <span key={s.id} className="inline-flex items-center gap-2 bg-white border border-purple-200 rounded-full px-3 py-1.5 text-xs">
+                <span className="font-semibold text-[#2E1038]">{s.name}</span>
+                <span className="text-gray-400">{s.category}</span>
+                <button onClick={() => updateProfile({ skills: profile.skills.filter((x) => x.id !== s.id) })} className="text-gray-400 hover:text-red-600"><X className="w-3 h-3" /></button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {section === 'achievements' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!achForm.title.trim()) return;
+              updateProfile({ achievements: [{ ...achForm, id: uid() }, ...profile.achievements] });
+              setAchForm({ title: '', situation: '', task: '', action: '', result: '' });
+              notify('Achievement saved.');
+            }}
+            className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3"
+          >
+            <h2 className="font-semibold text-[#2E1038] text-sm">Add Achievement / Project (Optional STAR)</h2>
+            <input required value={achForm.title} onChange={(e) => setAchForm({ ...achForm, title: e.target.value })} placeholder="Achievement or project title" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <textarea rows={2} value={achForm.situation} onChange={(e) => setAchForm({ ...achForm, situation: e.target.value })} placeholder="Situation" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <textarea rows={2} value={achForm.task} onChange={(e) => setAchForm({ ...achForm, task: e.target.value })} placeholder="Task" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <textarea rows={2} value={achForm.action} onChange={(e) => setAchForm({ ...achForm, action: e.target.value })} placeholder="Action (what YOU did)" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+              <textarea rows={2} value={achForm.result} onChange={(e) => setAchForm({ ...achForm, result: e.target.value })} placeholder="Result (verified outcome only)" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            </div>
+            <button type="submit" className="bg-[#0F766E] text-white text-sm font-medium px-4 py-2 rounded-xl">Save Achievement</button>
+          </form>
+          {profile.achievements.map((a) => (
+            <div key={a.id} className="bg-white rounded-xl border border-purple-100 p-4 flex justify-between items-start gap-2">
+              <div className="space-y-1 text-xs">
+                <div className="font-semibold text-[#2E1038] text-sm">{a.title}</div>
+                {a.action && <p className="text-gray-700"><strong>Action:</strong> {a.action}</p>}
+                {a.result && <p className="text-[#0F766E]"><strong>Result:</strong> {a.result}</p>}
+              </div>
+              <button onClick={() => updateProfile({ achievements: profile.achievements.filter((x) => x.id !== a.id) })} className="text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {section === 'pathways' && (
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-4">
+          <h2 className="font-semibold text-[#2E1038]">Target Recruitment Pathways</h2>
+          <p className="text-xs text-gray-600">Select one or more sectors. This tailors guidance across your CV and Application Studio.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {PATHWAYS.map((p) => {
+              const selected = profile.pathways.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => togglePathway(p.id)}
+                  className={`p-3.5 rounded-xl border text-left transition ${
+                    selected
+                      ? 'bg-[#EDE9FE] border-[#6D28D9] text-[#2E1038]'
+                      : 'bg-white border-gray-200 text-gray-700 hover:border-[#6D28D9]'
+                  }`}
+                >
+                  <div className="font-semibold text-sm flex items-center justify-between">
+                    <span>{p.label}</span>
+                    {selected && <CheckCircle2 className="w-4 h-4 text-[#6D28D9]" />}
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1">{p.hint}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 3. ATS-READY CV BUILDER
+// ============================================================================
+function CVBuilderTab({ profile, trackActivity, notify }) {
+  const [templateId, setTemplateId] = useState('modern');
+  const activeTemplate = CV_TEMPLATES.find((t) => t.id === templateId) || CV_TEMPLATES[0];
+  const fullName = `${profile.personal.firstName} ${profile.personal.lastName}`.trim();
+
+  const checks = [
+    { label: 'Full name & email address included', ok: Boolean(fullName && profile.personal.email) },
+    { label: 'Professional headline or summary added', ok: Boolean(profile.headline || profile.summary) },
+    { label: 'At least one employment record listed', ok: profile.employment.length > 0 },
+    { label: 'Consistent dates on all employment records', ok: profile.employment.length > 0 && profile.employment.every((e) => e.startDate && (e.current || e.endDate)) },
+    { label: 'Education or qualifications recorded', ok: profile.education.length > 0 || profile.qualifications.length > 0 },
+    { label: 'Skills list added', ok: profile.skills.length > 0 },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
+        <div>
+          <h1 className="text-2xl font-bold text-[#2E1038]">ATS-Ready CV Builder</h1>
+          <p className="text-sm text-gray-600">Single-column, selectable-text preview populated live from your Career Profile.</p>
+        </div>
+        <button
+          onClick={() => {
+            trackActivity('Printed / exported CV', 'cv');
+            window.print();
+          }}
+          className="inline-flex items-center gap-2 bg-[#2E1038] text-white text-sm font-semibold px-4 py-2 rounded-xl self-start"
+        >
+          <Printer className="w-4 h-4" /> Print / Save PDF
+        </button>
+      </div>
+
+      {/* Template Switcher */}
+      <div className="flex flex-wrap gap-2 print:hidden">
+        {CV_TEMPLATES.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => {
+              setTemplateId(t.id);
+              notify(`Template switched to ${t.label}.`);
+            }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+              templateId === t.id ? 'bg-[#6D28D9] text-white border-[#6D28D9]' : 'bg-white border-purple-100 text-gray-700'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
+        {/* Live ATS Single-Column Preview */}
+        <div className={`xl:col-span-3 bg-white rounded-2xl border border-gray-200 shadow-sm p-8 sm:p-10 space-y-5 ${activeTemplate.font}`}>
+          <div className={`border-b-2 pb-3 ${activeTemplate.accent}`}>
+            <h2 className="text-2xl font-bold tracking-tight">
+              {fullName || '[Your Full Name]'}
+            </h2>
+            {profile.headline && <p className="text-sm font-medium mt-0.5">{profile.headline}</p>}
+            <p className="text-xs text-gray-600 mt-1">
+              {[profile.personal.email, profile.personal.phone, profile.personal.city, profile.personal.country, profile.personal.linkedin]
+                .filter(Boolean)
+                .join('  |  ') || 'Add your contact details in Career Profile'}
+            </p>
+          </div>
+
+          {profile.summary && (
+            <section>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#2E1038] border-b border-gray-200 pb-1 mb-2">
+                Professional Summary
+              </h3>
+              <p className="text-xs leading-relaxed text-gray-800 whitespace-pre-line">{profile.summary}</p>
+            </section>
+          )}
+
+          {profile.skills.length > 0 && (
+            <section>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#2E1038] border-b border-gray-200 pb-1 mb-2">
+                Key Skills
+              </h3>
+              <p className="text-xs text-gray-800">
+                {profile.skills.map((s) => s.name).join('  •  ')}
+              </p>
+            </section>
+          )}
+
+          <section>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#2E1038] border-b border-gray-200 pb-1 mb-2">
+              Employment History
+            </h3>
+            {profile.employment.length === 0 ? (
+              <p className="text-xs text-gray-400">No employment entries yet. Add them in Career Profile.</p>
+            ) : (
+              <div className="space-y-3">
+                {profile.employment.map((job) => (
+                  <div key={job.id} className="text-xs">
+                    <div className="flex flex-wrap justify-between font-semibold text-gray-900">
+                      <span>{job.title} — {job.employer}</span>
+                      <span className="text-gray-600 font-normal">
+                        {job.startDate} – {job.current ? 'Present' : job.endDate}
+                      </span>
+                    </div>
+                    {job.location && <div className="text-gray-500 text-[11px]">{job.location}</div>}
+                    {job.responsibilities && <p className="mt-1 text-gray-800 whitespace-pre-line">{job.responsibilities}</p>}
+                    {job.achievements && <p className="mt-1 text-gray-800"><strong>Achievement:</strong> {job.achievements}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {(profile.education.length > 0 || profile.qualifications.length > 0) && (
+            <section>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#2E1038] border-b border-gray-200 pb-1 mb-2">
+                Education & Qualifications
+              </h3>
+              <div className="space-y-1.5 text-xs">
+                {profile.education.map((ed) => (
+                  <div key={ed.id} className="flex justify-between gap-2">
+                    <span><strong>{ed.qualification}</strong>{ed.subject ? `, ${ed.subject}` : ''} — {ed.institution}</span>
+                    <span className="text-gray-500 shrink-0">{ed.endDate || ed.startDate}</span>
+                  </div>
+                ))}
+                {profile.qualifications.map((q) => (
+                  <div key={q.id} className="flex justify-between gap-2">
+                    <span><strong>{q.name}</strong>{q.body ? ` — ${q.body}` : ''}</span>
+                    <span className="text-gray-500 shrink-0">{q.date}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Rule-Based Quality Checklist */}
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3 h-fit print:hidden">
+          <h3 className="font-semibold text-[#2E1038] text-sm">Rule-Based Quality Checklist</h3>
+          <p className="text-[11px] text-gray-500">Automated checks only — not a guarantee of passing every employer ATS.</p>
+          <div className="space-y-2">
+            {checks.map((c) => (
+              <div key={c.label} className="flex items-start gap-2 text-xs">
+                {c.ok ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                )}
+                <span className={c.ok ? 'text-gray-800' : 'text-gray-500'}>{c.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 4. APPLICATION WRITING STUDIO
+// ============================================================================
+function ApplicationStudioTab({ profile, starBank, appDrafts, onAddStar, onDeleteStar, onSaveDraft }) {
+  const [subTab, setSubTab] = useState('writer');
+  const [pathway, setPathway] = useState('nhs');
+  const [jobTitle, setJobTitle] = useState('');
+  const [employer, setEmployer] = useState('');
+  const [wordLimit, setWordLimit] = useState(500);
+  const [criteriaText, setCriteriaText] = useState('');
+  const [body, setBody] = useState('');
+  const [starForm, setStarForm] = useState({ title: '', competency: '', situation: '', task: '', action: '', result: '' });
+
+  const activePathway = PATHWAYS.find((p) => p.id === pathway) || PATHWAYS[0];
+  const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
+
+  const criteriaResults = useMemo(() => {
+    if (!criteriaText.trim()) return [];
+    const blob = JSON.stringify(profile).toLowerCase() + JSON.stringify(starBank).toLowerCase();
+    return criteriaText
+      .split(/\n+/)
+      .map((l) => l.replace(/^[-•*\d.)\s]+/, '').trim())
+      .filter((l) => l.length > 8)
+      .slice(0, 12)
+      .map((req, idx) => {
+        const keywords = req.toLowerCase().split(/\W+/).filter((w) => w.length > 4);
+        const hits = keywords.filter((w) => blob.includes(w)).length;
+        const status = hits >= 2 ? 'Evidence recorded' : hits === 1 ? 'Possible — confirm' : 'No evidence yet';
+        return { id: idx, req, status };
+      });
+  }, [criteriaText, profile, starBank]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-[#2E1038]">Application Writing Studio</h1>
+          <p className="text-sm text-gray-600">Sector-specific supporting statements, criteria check, and STAR evidence bank.</p>
+        </div>
+        <div className="flex gap-2">
+          {[['writer', 'Statement Writer'], ['star', `STAR Bank (${starBank.length})`]].map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setSubTab(id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                subTab === id ? 'bg-[#6D28D9] text-white' : 'bg-white border border-purple-100 text-[#2E1038]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {subTab === 'writer' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3">
+            <h2 className="font-semibold text-[#2E1038] text-sm">1. Pathway & Person Specification</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {PATHWAYS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setPathway(p.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${
+                    pathway === p.id ? 'bg-[#EDE9FE] border-[#6D28D9] text-[#2E1038]' : 'border-gray-200 text-gray-600'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-gray-500">{activePathway.hint}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="Job title" className="rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+              <input value={employer} onChange={(e) => setEmployer(e.target.value)} placeholder="Employer" className="rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+              <input type="number" value={wordLimit} onChange={(e) => setWordLimit(e.target.value)} placeholder="Word limit" className="rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+            </div>
+            <textarea
+              rows={5}
+              value={criteriaText}
+              onChange={(e) => setCriteriaText(e.target.value)}
+              placeholder="Paste person specification criteria (one per line) to check against your saved profile..."
+              className="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs"
+            />
+            {criteriaResults.length > 0 && (
+              <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                {criteriaResults.map((c) => (
+                  <div key={c.id} className="p-2 rounded-lg bg-[#FAF9FC] border border-gray-100 flex justify-between gap-2 text-xs items-start">
+                    <span className="text-gray-800">{c.req}</span>
+                    <span className={`shrink-0 px-2 py-0.5 rounded-full font-semibold text-[10px] ${
+                      c.status === 'Evidence recorded' ? 'bg-teal-100 text-[#0F766E]' :
+                      c.status === 'Possible — confirm' ? 'bg-amber-100 text-amber-800' : 'bg-gray-200 text-gray-600'
+                    }`}>{c.status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3">
+            <div className="flex justify-between items-center">
+              <h2 className="font-semibold text-[#2E1038] text-sm">2. Editable Draft</h2>
+              <span className={`text-xs font-semibold ${wordLimit && wordCount > Number(wordLimit) ? 'text-red-600' : 'text-[#0F766E]'}`}>
+                {wordCount} / {wordLimit || '—'} words
+              </span>
+            </div>
+            <textarea
+              rows={11}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Draft your supporting information or cover letter using only verified evidence..."
+              className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm leading-relaxed"
+            />
+            <button
+              onClick={() => {
+                onSaveDraft({
+                  id: uid(),
+                  title: `${jobTitle || 'Draft'} — ${employer || activePathway.label}`,
+                  pathway,
+                  employer,
+                  jobTitle,
+                  body,
+                  wordLimit,
+                  updatedAt: new Date().toLocaleDateString(),
+                });
+              }}
+              className="bg-[#0F766E] text-white text-sm font-medium px-4 py-2 rounded-xl"
+            >
+              Save Draft ({appDrafts.length} saved)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'star' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!starForm.title.trim()) return;
+              onAddStar({ ...starForm, id: uid() });
+              setStarForm({ title: '', competency: '', situation: '', task: '', action: '', result: '' });
+            }}
+            className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3"
+          >
+            <h2 className="font-semibold text-[#2E1038] text-sm">Build a Reusable STAR Example</h2>
+            <input required value={starForm.title} onChange={(e) => setStarForm({ ...starForm, title: e.target.value })} placeholder="Example title" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            <input value={starForm.competency} onChange={(e) => setStarForm({ ...starForm, competency: e.target.value })} placeholder="Competency / Behaviour (e.g. Working Together)" className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+            {['situation', 'task', 'action', 'result'].map((k) => (
+              <textarea
+                key={k}
+                rows={2}
+                value={starForm[k]}
+                onChange={(e) => setStarForm({ ...starForm, [k]: e.target.value })}
+                placeholder={`${k.toUpperCase()} — verified facts only`}
+                className="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs"
+              />
+            ))}
+            <button type="submit" className="bg-[#6D28D9] text-white text-sm font-medium px-4 py-2 rounded-xl">Save to STAR Bank</button>
+          </form>
+          <div className="space-y-3">
+            {starBank.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-8 text-center text-xs text-gray-500">
+                No STAR examples saved yet.
+              </div>
+            ) : (
+              starBank.map((s) => (
+                <div key={s.id} className="bg-white rounded-2xl border border-purple-100 p-4 flex justify-between gap-2">
+                  <div className="text-xs space-y-1">
+                    <div className="font-semibold text-[#2E1038] text-sm">{s.title}</div>
+                    {s.competency && <span className="inline-block px-2 py-0.5 rounded-full bg-[#EDE9FE] text-[#6D28D9] font-medium">{s.competency}</span>}
+                    {s.action && <p className="text-gray-700"><strong>Action:</strong> {s.action}</p>}
+                  </div>
+                  <button onClick={() => onDeleteStar(s.id)} className="text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 5. JOB DISCOVERY
+// ============================================================================
+function JobDiscoveryTab({ savedVacancies, onSaveVacancy, onDeleteVacancy, onSendToTracker }) {
+  const [form, setForm] = useState({ title: '', employer: '', sector: 'NHS & Healthcare', location: '', url: '', closingDate: '' });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2E1038]">Job Discovery</h1>
+        <p className="text-sm text-gray-600">Launch official recruitment portals directly and save genuine vacancies — zero fake listings.</p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {OFFICIAL_PORTALS.map((p) => (
+          <a
+            key={p.name}
+            href={p.url}
+            target="_blank"
+            rel="noreferrer"
+            className="bg-white rounded-2xl border border-purple-100 hover:border-[#6D28D9] p-4 transition flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center gap-2 font-semibold text-[#2E1038] text-sm">
+                <Building2 className="w-4 h-4 text-[#6D28D9]" />
+                {p.name}
+              </div>
+              <div className="text-xs text-gray-500 mt-1">{p.sector}</div>
+            </div>
+            <div className="text-xs text-[#0F766E] font-medium mt-3 inline-flex items-center gap-1">
+              Open official site <ExternalLink className="w-3 h-3" />
+            </div>
+          </a>
+        ))}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!form.title.trim() || !form.employer.trim()) return;
+          onSaveVacancy({ ...form, id: uid(), status: 'Verification required' });
+          setForm({ title: '', employer: '', sector: 'NHS & Healthcare', location: '', url: '', closingDate: '' });
+        }}
+        className="bg-white rounded-2xl border border-purple-100 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3"
+      >
+        <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Job title" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <input required value={form.employer} onChange={(e) => setForm({ ...form, employer: e.target.value })} placeholder="Employer" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <select value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })} className="rounded-xl border border-gray-300 px-3 py-2 text-sm bg-white">
+          {PATHWAYS.map((p) => <option key={p.id}>{p.label}</option>)}
+        </select>
+        <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Location" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="Official vacancy URL" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <input type="date" value={form.closingDate} onChange={(e) => setForm({ ...form, closingDate: e.target.value })} className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <button type="submit" className="sm:col-span-3 bg-[#6D28D9] text-white text-sm font-medium py-2 rounded-xl">
+          Save Genuine Vacancy
+        </button>
+      </form>
+
+      <div className="space-y-2.5">
+        {savedVacancies.map((v) => (
+          <div key={v.id} className="bg-white rounded-2xl border border-purple-100 p-4 flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <div className="font-semibold text-[#2E1038] text-sm">{v.title} — {v.employer}</div>
+              <div className="text-xs text-gray-500">
+                {v.sector} · {v.location || 'Location not set'} · Closing: {v.closingDate || 'Check official link'}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                {v.status}
+              </span>
+              <button onClick={() => onSendToTracker(v)} className="text-xs font-semibold bg-[#0F766E] text-white px-3 py-1.5 rounded-lg">
+                Send to Tracker
+              </button>
+              <button onClick={() => onDeleteVacancy(v.id)} className="text-gray-400 hover:text-red-600 p-1">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 6. INTERVIEW PREP STUDIO
+// ============================================================================
+function InterviewPrepTab({ answers, checklist, onSaveAnswer, onDeleteAnswer, onToggleCheck }) {
+  const [selectedQ, setSelectedQ] = useState(INTERVIEW_QUESTIONS[0]);
+  const [draft, setDraft] = useState('');
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2E1038]">Interview Preparation Studio</h1>
+        <p className="text-sm text-gray-600">Sector question bank, STAR text-based practice, and interview-day checklist.</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {INTERVIEW_QUESTIONS.map((q) => (
+              <button
+                key={q.id}
+                onClick={() => setSelectedQ(q)}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                  selectedQ.id === q.id ? 'bg-[#6D28D9] text-white' : 'bg-[#EDE9FE] text-[#2E1038]'
+                }`}
+              >
+                {q.sector}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm font-semibold text-[#2E1038]">{selectedQ.text}</p>
+          <textarea
+            rows={6}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Situation → Task → Action (use 'I') → Result (verified outcome)..."
+            className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm"
+          />
+          <button
+            onClick={() => {
+              if (!draft.trim()) return;
+              onSaveAnswer({
+                id: uid(),
+                sector: selectedQ.sector,
+                question: selectedQ.text,
+                answer: draft.trim(),
+                updatedAt: new Date().toLocaleDateString(),
+              });
+              setDraft('');
+            }}
+            className="bg-[#6D28D9] text-white text-sm font-medium px-4 py-2 rounded-xl"
+          >
+            Save Practice Answer
+          </button>
+        </div>
+
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-2.5">
+            <h2 className="font-semibold text-[#2E1038] text-sm">Interview-Day Checklist</h2>
+            {[
+              ['docs', 'CV, supporting statement & ID ready'],
+              ['location', 'Interview location or video link confirmed'],
+              ['tech', 'Device, audio & internet connection checked'],
+              ['questions', '2–3 thoughtful questions prepared for the panel'],
+            ].map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2.5 text-sm text-gray-700 cursor-pointer">
+                <input type="checkbox" checked={checklist[key]} onChange={() => onToggleCheck(key)} />
+                <span className={checklist[key] ? 'line-through text-gray-400' : ''}>{label}</span>
+              </label>
+            ))}
+          </div>
+
+          <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-2.5">
+            <h2 className="font-semibold text-[#2E1038] text-sm">Saved Practice Answers ({answers.length})</h2>
+            {answers.length === 0 ? (
+              <p className="text-xs text-gray-400">No saved practice answers yet.</p>
+            ) : (
+              answers.map((a) => (
+                <div key={a.id} className="p-3 rounded-xl bg-[#FAF9FC] border border-gray-100 text-xs flex justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="font-semibold text-[#2E1038]">{a.question}</div>
+                    <p className="text-gray-700">{a.answer}</p>
+                  </div>
+                  <button onClick={() => onDeleteAnswer(a.id)} className="text-gray-400 hover:text-red-600 shrink-0"><Trash2 className="w-3.5 h-3.5" /></button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. APPLICATION TRACKER
+// ============================================================================
+function ApplicationTrackerTab({ applications, onAdd, onUpdateStatus, onDelete }) {
+  const [form, setForm] = useState({ title: '', employer: '', sector: 'NHS & Healthcare', closingDate: '', status: 'Interested' });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2E1038]">Application Tracker</h1>
+        <p className="text-sm text-gray-600">Track every application from Interested / Saved through to Offer or Withdrawn.</p>
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!form.title.trim() || !form.employer.trim()) return;
+          onAdd({ ...form, id: uid(), updatedAt: new Date().toLocaleDateString() });
+          setForm({ title: '', employer: '', sector: 'NHS & Healthcare', closingDate: '', status: 'Interested' });
+        }}
+        className="bg-white rounded-2xl border border-purple-100 p-5 grid grid-cols-1 sm:grid-cols-4 gap-3"
+      >
+        <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Job title" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <input required value={form.employer} onChange={(e) => setForm({ ...form, employer: e.target.value })} placeholder="Employer" className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <input type="date" value={form.closingDate} onChange={(e) => setForm({ ...form, closingDate: e.target.value })} className="rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+        <button type="submit" className="bg-[#6D28D9] text-white text-sm font-medium rounded-xl px-4 py-2">Add Application</button>
+      </form>
+
+      {applications.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500">
+          No applications tracked yet. Add one above or send a vacancy from Job Discovery.
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-purple-100 divide-y divide-gray-100 overflow-hidden">
+          {applications.map((a) => (
+            <div key={a.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="font-semibold text-[#2E1038] text-sm">{a.title}</div>
+                <div className="text-xs text-gray-500">
+                  {a.employer} · {a.sector} {a.closingDate ? `· Closing: ${a.closingDate}` : ''}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={a.status}
+                  onChange={(e) => onUpdateStatus(a.id, e.target.value)}
+                  className="rounded-xl border border-gray-300 px-2.5 py-1.5 text-xs font-medium bg-white"
+                >
+                  {APPLICATION_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <button onClick={() => onDelete(a.id)} className="text-gray-400 hover:text-red-600 p-1"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 8. WRITING LIBRARY
+// ============================================================================
+function WritingLibraryTab({ notify }) {
+  const [query, setQuery] = useState('');
+  const filtered = WRITING_EXAMPLES.filter((e) =>
+    `${e.category} ${e.sector} ${e.weak} ${e.improved}`.toLowerCase().includes(query.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-[#2E1038]">Professional Writing Library</h1>
+          <p className="text-sm text-gray-600">Before-and-after examples — clearly marked as illustrative, never claims about you.</p>
+        </div>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search examples..."
+          className="rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-sm w-full sm:w-64"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filtered.map((ex) => (
+          <div key={ex.id} className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-bold text-[#6D28D9] uppercase tracking-wide">{ex.category}</span>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EDE9FE] text-[#2E1038] font-medium">Illustrative</span>
+            </div>
+            <div className="p-3 rounded-xl bg-red-50 border border-red-100 text-xs text-red-900">
+              <strong>Weak:</strong> {ex.weak}
+            </div>
+            <div className="p-3 rounded-xl bg-teal-50 border border-teal-100 text-xs text-[#0F766E]">
+              <strong>Improved (illustrative):</strong> {ex.improved}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] text-gray-600">{ex.note}</p>
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(ex.improved);
+                  notify('Illustrative phrasing copied.');
+                }}
+                className="shrink-0 text-xs font-semibold text-[#6D28D9] inline-flex items-center gap-1"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 9. AI PROMPT STUDIO
+// ============================================================================
+function AIPromptStudioTab({ profile, notify, trackActivity }) {
+  const [platform, setPlatform] = useState('ChatGPT');
+  const [task, setTask] = useState('Tailor my CV summary and bullet points to a vacancy');
+  const [includeContact, setIncludeContact] = useState(false);
+  const [includeJobs, setIncludeJobs] = useState(true);
+  const [includeSkills, setIncludeSkills] = useState(true);
+  const [vacancy, setVacancy] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const generatedPrompt = useMemo(() => {
+    const parts = [
+      `Target AI Tool: ${platform}`,
+      `Task: ${task}`,
+      '',
+      'Strict Accuracy Rules:',
+      '- Never invent qualifications, job titles, dates, responsibilities, achievements, or performance figures.',
+      '- Distinguish clearly between verified facts I provided and any suggestions.',
+      '- If key information is missing, ask me questions instead of guessing.',
+      '- Keep formatting clean and ATS-readable (single column, standard headings).',
+      '',
+      'My Verified Profile Info:',
+    ];
+    if (includeContact) {
+      parts.push(`Name: ${profile.personal.firstName} ${profile.personal.lastName}`.trim() || 'Name: [Not provided]');
+    } else {
+      parts.push('Contact details intentionally excluded for privacy.');
+    }
+    if (profile.headline) parts.push(`Headline: ${profile.headline}`);
+    if (includeSkills && profile.skills.length > 0) {
+      parts.push(`Skills: ${profile.skills.map((s) => s.name).join(', ')}`);
+    }
+    if (includeJobs && profile.employment.length > 0) {
+      parts.push('Employment History:');
+      profile.employment.forEach((j) => {
+        parts.push(`- ${j.title} at ${j.employer} (${j.startDate} – ${j.current ? 'Present' : j.endDate}): ${j.responsibilities || ''}`);
+      });
+    }
+    if (vacancy.trim()) {
+      parts.push('', 'Target Vacancy Details:', vacancy.trim());
+    }
+    return parts.join('\n');
+  }, [platform, task, includeContact, includeJobs, includeSkills, profile, vacancy]);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText(generatedPrompt);
+    setCopied(true);
+    trackActivity('Copied portable AI prompt', 'prompts');
+    notify('Prompt copied safely to clipboard.');
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2E1038]">AI Prompt Studio</h1>
+        <p className="text-sm text-gray-600">
+          Build privacy-safe, anti-hallucination prompts for ChatGPT, Gemini, Claude, or Copilot. Nothing is sent automatically.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">External AI Platform</label>
+              <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm bg-white">
+                <option>ChatGPT</option>
+                <option>Google Gemini</option>
+                <option>Claude</option>
+                <option>Microsoft Copilot</option>
+                <option>Other AI Tool</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Privacy Controls</label>
+              <div className="space-y-1 text-xs text-gray-700 pt-1">
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={includeContact} onChange={(e) => setIncludeContact(e.target.checked)} /> Include name</label>
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={includeJobs} onChange={(e) => setIncludeJobs(e.target.checked)} /> Include roles</label>
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={includeSkills} onChange={(e) => setIncludeSkills(e.target.checked)} /> Include skills</label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Task</label>
+            <input value={task} onChange={(e) => setTask(e.target.value)} className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm" />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Vacancy Description (Optional)</label>
+            <textarea rows={5} value={vacancy} onChange={(e) => setVacancy(e.target.value)} placeholder="Paste the job description here..." className="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-purple-100 p-5 space-y-3 flex flex-col">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-[#2E1038] text-sm">Generated Portable Prompt</h2>
+            <button onClick={handleCopy} className="inline-flex items-center gap-1.5 bg-[#0F766E] text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Copied' : 'Copy Prompt'}
+            </button>
+          </div>
+          <textarea
+            readOnly
+            value={generatedPrompt}
+            rows={14}
+            className="w-full flex-1 rounded-xl border border-gray-200 bg-[#FAF9FC] p-3 text-xs font-mono leading-relaxed text-gray-800"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 10. SETTINGS
+// ============================================================================
+function SettingsTab({ data, onReset, notify }) {
+  const handleExport = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ij-career-studio-export.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Workspace exported as JSON.');
+  };
+
+  return (
+    <div className="space-y-5 max-w-2xl">
+      <div>
+        <h1 className="text-2xl font-bold text-[#2E1038]">Settings & Data Control</h1>
+        <p className="text-sm text-gray-600">Manage your local draft buffer. Ready to connect to Supabase Auth & RLS when hosting.</p>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-purple-100 p-6 space-y-4">
+        <h2 className="font-semibold text-[#2E1038]">Export Your Data</h2>
+        <p className="text-xs text-gray-600">Download a complete JSON backup of your Career Profile, STAR bank, vacancies, and applications.</p>
+        <button onClick={handleExport} className="inline-flex items-center gap-2 bg-[#0F766E] text-white text-sm font-medium px-4 py-2 rounded-xl">
+          <Download className="w-4 h-4" /> Export All Data (JSON)
+        </button>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-red-100 p-6 space-y-4">
+        <h2 className="font-semibold text-red-900">Clear Local Draft Data</h2>
+        <p className="text-xs text-gray-600">Permanently removes your saved draft from this browser.</p>
+        <button onClick={onReset} className="inline-flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 text-sm font-medium px-4 py-2 rounded-xl">
+          <RotateCcw className="w-4 h-4" /> Clear Local Data
+        </button>
+      </div>
+    </div>
+  );
+}
